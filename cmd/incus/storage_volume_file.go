@@ -651,7 +651,7 @@ func (c *cmdStorageVolumeFilePull) pull(parsedPool *u.Parsed, parsedPath *u.Pars
 
 	// Recursively copy directories.
 	if srcInfo.IsDir() {
-		return sftpRecursivePullFile(sftpConn, srcInfo, fPath, normalizedPath, target, c.global.flagQuiet, c.puller.flagArchive, c.puller.flagDereference, util.PathExists(target))
+		return sftpRecursivePullFile(sftpConn, &pullFileHandlerLocal{}, srcInfo, fPath, normalizedPath, target, c.global.flagQuiet, c.puller.flagArchive, c.puller.flagDereference, util.PathExists(target))
 	}
 
 	var targetPath string

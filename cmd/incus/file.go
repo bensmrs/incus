@@ -458,10 +458,10 @@ incus file pull foo/etc/hosts -
 }
 
 // pull runs the post-parsing command logic.
-func (c *cmdFilePull) pull(parsedFiles []*u.Parsed, target string) error {
+func (c *cmdFilePull) pull(handler pullHandler, parsedFiles []*u.Parsed, target string) error {
 	targetIsDir := strings.HasSuffix(target, "/")
 	targetExists := true
-	targetInfo, err := os.Stat(target)
+	targetInfo, err := handler.stat(target)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -489,14 +489,14 @@ func (c *cmdFilePull) pull(parsedFiles []*u.Parsed, target string) error {
 			return errors.New(i18n.G("More than one file to download, but target is not a directory"))
 		}
 	} else if targetIsDir || len(parsedFiles) > 1 {
-		err := os.MkdirAll(target, DirMode)
+		err := handler.mkdirAll(target, DirMode)
 		if err != nil {
 			return err
 		}
 
 		targetIsDir = true
 	} else if c.file.flagMkdir {
-		err := os.MkdirAll(filepath.Dir(target), DirMode)
+		err := handler.mkdirAll(filepath.Dir(target), DirMode)
 		if err != nil {
 			return err
 		}
@@ -536,7 +536,7 @@ func (c *cmdFilePull) pull(parsedFiles []*u.Parsed, target string) error {
 
 			// Recursively copy directories.
 			if srcInfo.IsDir() {
-				return sftpRecursivePullFile(sftpConn, srcInfo, filePath, normalizedPath, target, c.global.flagQuiet, c.puller.flagArchive, c.puller.flagDereference, len(parsedFiles) > 1 || util.PathExists(target))
+				return sftpRecursivePullFile(sftpConn, handler, srcInfo, filePath, normalizedPath, target, c.global.flagQuiet, c.puller.flagArchive, c.puller.flagDereference, len(parsedFiles) > 1 || util.PathExists(target))
 			}
 
 			// Determine the target path.
@@ -561,7 +561,7 @@ func (c *cmdFilePull) pull(parsedFiles []*u.Parsed, target string) error {
 				}
 			} else {
 				// New files get the source permissions (masked by the umask), existing ones keep theirs.
-				f, err = os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, srcInfo.Mode().Perm())
+				f, err = handler.open(targetPath, srcInfo.Mode().Perm())
 				if err != nil {
 					return err
 				}
@@ -592,7 +592,7 @@ func (c *cmdFilePull) pull(parsedFiles []*u.Parsed, target string) error {
 			}
 
 			if targetIsLink {
-				err = os.Symlink(linkName, targetPath)
+				err = handler.symlink(linkName, targetPath)
 				if err != nil {
 					progress.Done("")
 					return err
