@@ -393,10 +393,10 @@ func sftpRecursivePullEntry(sftpConn *sftp.Client, fInfo os.FileInfo, source str
 	return nil
 }
 
-func sftpRecursivePushFile(sftpConn *sftp.Client, walkableSource string, source string, target string, args incus.InstanceFileArgs, quiet bool, archive bool, dereference bool, createRoot bool) error {
+func sftpRecursivePushFile(sftpConn *sftp.Client, walkableSource string, source pushFile, target string, args incus.InstanceFileArgs, quiet bool, archive bool, dereference bool, createRoot bool) error {
 	root := ""
 	if createRoot {
-		root = filepath.Base(source)
+		root = source.base()
 		// `cp` has a special behavior with the following paths.
 		if root == "." || root == ".." {
 			root = ""
@@ -694,4 +694,81 @@ func sftpListFiles(sftpConn *sftp.Client, filePath string) ([]fileListEntry, err
 	}
 
 	return entries, nil
+}
+
+type pushFile interface {
+	abs() (pushFile, error)
+	base() string
+	dir() pushFile
+	filename() string
+	isAbs() bool
+	join(string) pushFile
+	localFilename() string
+	lstat() (os.FileInfo, error)
+	open() (*os.File, error)
+	readlink() (pushFile, error)
+	stat() (os.FileInfo, error)
+	String() string
+}
+
+type pushFileLocal struct {
+	path string
+}
+
+func (f *pushFileLocal) abs() (pushFile, error) {
+	absPath, err := filepath.Abs(f.path)
+	if err != nil {
+		return nil, err
+	}
+
+	return &pushFileLocal{absPath}, err
+}
+
+func (f *pushFileLocal) base() string {
+	return filepath.Base(f.path)
+}
+
+func (f *pushFileLocal) dir() pushFile {
+	return &pushFileLocal{filepath.Dir(f.path)}
+}
+
+func (f *pushFileLocal) filename() string {
+	return f.path
+}
+
+func (f *pushFileLocal) isAbs() bool {
+	return filepath.IsAbs(f.path)
+}
+
+func (f *pushFileLocal) join(s string) pushFile {
+	return &pushFileLocal{filepath.Join(f.path, s)}
+}
+
+func (f *pushFileLocal) localFilename() string {
+	return f.path
+}
+
+func (f *pushFileLocal) lstat() (os.FileInfo, error) {
+	return os.Lstat(f.path)
+}
+
+func (f *pushFileLocal) open() (*os.File, error) {
+	return os.Open(f.path)
+}
+
+func (f *pushFileLocal) readlink() (pushFile, error) {
+	link, err := os.Readlink(f.path)
+	if err != nil {
+		return nil, err
+	}
+
+	return &pushFileLocal{link}, err
+}
+
+func (f *pushFileLocal) stat() (os.FileInfo, error) {
+	return os.Stat(f.path)
+}
+
+func (f *pushFileLocal) String() string {
+	return f.path
 }

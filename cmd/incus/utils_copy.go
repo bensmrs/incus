@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/pkg/sftp"
@@ -126,13 +125,13 @@ type pushable struct {
 }
 
 // statFile returns the proper stat struct for the given flags, along with the walkable file name.
-func (p *pushable) statFile(path string) (os.FileInfo, string, error) {
-	absPath, err := filepath.Abs(path)
+func (p *pushable) statFile(path pushFile) (os.FileInfo, string, error) {
+	absPath, err := path.abs()
 	if err != nil {
 		return nil, "", err
 	}
 
-	srcLstat, err := os.Lstat(absPath)
+	srcLstat, err := absPath.lstat()
 	if err != nil {
 		return nil, "", err
 	}
@@ -143,7 +142,7 @@ func (p *pushable) statFile(path string) (os.FileInfo, string, error) {
 	if isSymlink {
 		// We defer dereferencing error handling, as chances are we aren’t even interested in the
 		// symlink target.
-		srcStat, errSymlink = os.Stat(absPath)
+		srcStat, errSymlink = absPath.stat()
 	}
 
 	if errSymlink == nil {
@@ -154,7 +153,7 @@ func (p *pushable) statFile(path string) (os.FileInfo, string, error) {
 	}
 
 	// Under a few conditions, return the file the link points to and not the link itself.
-	if p.flagDereference || !p.flagRecursive && !p.flagNoDereference || isSymlink && p.flagFollow || strings.HasSuffix(path, "/") {
+	if p.flagDereference || !p.flagRecursive && !p.flagNoDereference || isSymlink && p.flagFollow || strings.HasSuffix(path.filename(), "/") {
 		if errSymlink != nil {
 			return nil, "", err
 		}
@@ -162,20 +161,20 @@ func (p *pushable) statFile(path string) (os.FileInfo, string, error) {
 		// This is a bit of a hack, but as we are using `filepath.Walk`, we need to point to an actual
 		// directory to be able to walk it, hence the early dereferencing.
 		if isSymlink && srcStat.IsDir() {
-			target, err := os.Readlink(absPath)
+			target, err := absPath.readlink()
 			if err != nil {
 				return nil, "", err
 			}
 
-			if !filepath.IsAbs(target) {
-				target = filepath.Join(filepath.Dir(absPath), target)
+			if !target.isAbs() {
+				target = absPath.dir().join(target.filename())
 			}
 
 			absPath = target
 		}
 
-		return srcStat, absPath, nil
+		return srcStat, absPath.filename(), nil
 	}
 
-	return srcLstat, absPath, nil
+	return srcLstat, absPath.filename(), nil
 }

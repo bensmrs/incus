@@ -864,14 +864,14 @@ func (c *cmdStorageVolumeFilePush) push(srcFile string, parsedPool *u.Parsed, pa
 		usePercentage = false
 	} else {
 		var wPath string
-		srcInfo, wPath, err = c.pusher.statFile(srcFile)
+		srcInfo, wPath, err = c.pusher.statFile(&pushFileLocal{srcFile})
 		if err != nil {
 			return err
 		}
 
 		// Recursively copy directories.
 		if srcInfo.IsDir() {
-			return sftpRecursivePushFile(sftpConn, wPath, srcFile, target, args, c.global.flagQuiet, c.pusher.flagArchive, c.pusher.flagDereference, targetExists)
+			return sftpRecursivePushFile(sftpConn, wPath, &pushFileLocal{srcFile}, target, args, c.global.flagQuiet, c.pusher.flagArchive, c.pusher.flagDereference, targetExists)
 		}
 
 		if srcInfo.Mode()&os.ModeSymlink != 0 {
